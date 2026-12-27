@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>htaccess-lint: find the line that causes your 500 error</title>
+<meta name="description" content="Paste a .htaccess file and see which lines make Apache answer with a 500 error. Runs in your browser, nothing is uploaded.">
+<style>
+:root{--bg:#f3f5f1;--ink:#17211b;--muted:#56635a;--line:#c9d1c9;--field:#fff;--bad:#b3261e;--warn:#8a5a00;--ok:#1c6b3c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#141a16;--ink:#e6ece7;--muted:#9daba1;--line:#364039;--field:#1b231e;--bad:#ff8f86;--warn:#edb95e;--ok:#7bd19b;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+header,footer{padding:20px clamp(16px,3vw,40px)}
+h1{margin:0;font:600 1.5rem/1.2 ui-monospace,Menlo,Consolas,monospace}
+header p{margin:6px 0 0;color:var(--muted);max-width:70ch}
+main{flex:1;display:grid;grid-template-columns:1fr 1fr;border-block:1px solid var(--line)}
+section{padding:20px clamp(16px,3vw,40px);min-width:0}
+section+section{border-left:1px solid var(--line)}
+label,h2{display:block;font-size:1rem;font-weight:600;margin:0 0 6px}
+textarea,select{width:100%;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:10px}
+textarea{font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;height:52vh;min-height:240px;resize:vertical;white-space:pre;overflow:auto}
+select{font:inherit;margin-bottom:16px}
+:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+ol{list-style:none;margin:0;padding:0}
+li{border-top:1px solid var(--line)}
+li button{display:grid;grid-template-columns:4.5rem 1fr;gap:12px;width:100%;padding:12px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+li b{font-weight:600}
+.error b{color:var(--bad)}.warning b{color:var(--warn)}
+li small{display:block;font-size:.9rem;color:var(--muted);overflow-wrap:anywhere}
+li span{overflow-wrap:anywhere}
+#summary{margin:0 0 14px}
+#summary.ok{color:var(--ok)}
+footer{color:var(--muted);font-size:.9rem}
+a{color:inherit}
+@media (max-width:760px){main{grid-template-columns:1fr}section+section{border-left:0;border-top:1px solid var(--line)}textarea{height:38vh}}
+</style>
+</head>
+<body>
+<header>
+  <h1>htaccess-lint</h1>
+  <p>Paste a .htaccess file to see which lines make Apache answer with a 500 error. The check runs in your browser. Nothing is uploaded.</p>
+</header>
+<main>
+  <section>
+    <label for="host">Hosting</label>
+    <select id="host"><option value="">Any Apache 2.4 server</option></select>
+    <label for="src">Your .htaccess</label>
+    <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"># Example, replace it with your own file
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301, L]
+
+&lt;IfModule mod_expires.c&gt;
+  ExpiresActive On
+  ExpiresByType image/webp "access plus 1 year"
+&lt;/IfModule&gt;
+
+RewriteMap old txt:/redirects.txt
+</textarea>
+  </section>
+  <section>
+    <h2>Result</h2>
+    <p id="summary" role="status"></p>
+    <ol id="list"></ol>
+  </section>
+</main>
+<footer><a href="https://github.com/Omedmarketing/htaccess-lint">Source code and command line version on GitHub</a></footer>
+<script src="src/directives.js"></script>
+<script src="src/profiles.js"></script>
+<script src="src/lint.js"></script>
+<script>
+(function () {
+  var src = document.getElementById('src'), host = document.getElementById('host');
+  var list = document.getElementById('list'), summary = document.getElementById('summary');
+  Object.keys(HtaccessLint.profiles).forEach(function (k) {
+    host.add(new Option(HtaccessLint.profiles[k].label, k));
+  });
+  function el(tag, text) { var e = document.createElement(tag); e.textContent = text; return e; }
+  function count(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function jump(line) {
+    var lines = src.value.split('\n'), start = 0;
+    for (var i = 0; i < line - 1; i++) start += lines[i].length + 1;
+    src.focus();
+    src.setSelectionRange(start, start + (lines[line - 1] || '').length);
+    src.scrollTop = Math.max(0, (line - 4) * 22.4);
+  }
+  function run() {
+    list.textContent = '';
+    var empty = !src.value.trim();
+    var found = HtaccessLint.lint(src.value, { host: host.value || undefined });
+    var errors = found.filter(function (f) { return f.severity === 'error'; }).length;
+    summary.className = found.length || empty ? '' : 'ok';
+    summary.textContent = empty ? 'Paste a file to check it.'
+      : found.length ? count(errors, 'error') + ', ' + count(found.length - errors, 'warning')
+      : 'No problems found. Your host can still have stricter rules of its own.';
+    found.forEach(function (f) {
+      var li = document.createElement('li'), b = document.createElement('button'), text = el('span', f.message);
+      li.className = f.severity;
+      b.type = 'button';
+      b.appendChild(el('b', 'Line ' + f.line));
+      if (f.hint) text.appendChild(el('small', f.hint));
+      b.appendChild(text);
+      b.onclick = function () { jump(f.line); };
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+  }
+  src.addEventListener('input', run);
+  host.addEventListener('change', run);
+  run();
+})();
+</script>
+</body>
+</html>

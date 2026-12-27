@@ -1,0 +1,17 @@
+{
+  "name": "htaccess-lint",
+  "version": "0.1.0",
+  "description": "Finds the lines in a .htaccess file that make Apache answer with a 500 error, before you upload it",
+  "keywords": ["htaccess", "apache", "lint", "linter", "plesk", "shared-hosting", "500", "allowoverride"],
+  "license": "MIT",
+  "author": "Omedmarketing",
+  "repository": { "type": "git", "url": "git+https://github.com/Omedmarketing/htaccess-lint.git" },
+  "main": "src/lint.js",
+  "bin": { "htaccess-lint": "bin/htaccess-lint.js" },
+  "files": ["src", "bin"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/lint.test.js",
+    "test:apache": "node test/apache.js"
+  }
+}
